@@ -6,3 +6,4 @@ __pycache__/
 mlruns/
 *.pt
 .env
+*.egg-info/
