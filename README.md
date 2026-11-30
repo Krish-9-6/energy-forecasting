@@ -45,7 +45,7 @@ flowchart LR
 | 0 | Repo, tooling, CI skeleton | Done |
 | 1 | Data loading, validation, EDA | Done |
 | 2 | Backtest harness, metrics, baselines, leakage test | Done |
-| 3 | Features, LightGBM point and quantile models | Planned |
+| 3 | Features, LightGBM point and quantile models, conformal intervals | Done |
 | 4 | LSTM and Transformer, model comparison, failure analysis | Planned |
 | 5 | Reserve optimizer (newsvendor vs fixed margin) | Planned |
 | 6 | FastAPI, drift monitoring, Docker, full CI | Planned |
@@ -122,6 +122,48 @@ forecast is made at 10:00 the day before and sees only data up to 09:00. From
 - A leakage test corrupts all data after the forecast time and checks forecasts do not
   change; a deliberately leaky model is included to prove the test catches leaks.
 
+## LightGBM
+
+Same backtest and test year as the baselines. From [`results/lightgbm.csv`](results/lightgbm.csv);
+errors in MW.
+
+| Model | MAE | RMSE | MAPE % | Mean pinball | 80% coverage % | 80% width |
+|---|---|---|---|---|---|---|
+| LightGBM quantile + per-hour conformal intervals | 3,668 | 4,902 | 2.00 | 1,184 | 82.3 | 12,602 |
+| LightGBM, squared-error median + per-hour conformal | 3,678 | 4,909 | 2.00 | 1,186 | 82.3 | 12,602 |
+| LightGBM quantile + per-hour conformal, no weather | 3,785 | 5,123 | 2.06 | 1,222 | 82.0 | 12,644 |
+| LightGBM quantile + one conformal margin | 3,668 | 4,902 | 2.00 | 1,184 | 81.4 | 12,125 |
+| LightGBM quantile, uncalibrated | 3,664 | 4,897 | 2.00 | 1,269 | 54.4 | 6,926 |
+
+- **Accuracy:** MAE 3,668 MW vs 5,502 for ETS (the best baseline) and 8,340 for seasonal
+  naive ([`results/baselines.csv`](results/baselines.csv)).
+- **Interval calibration:** raw quantile models are too tight (54.4% coverage for a nominal
+  80%). Split conformalized quantile regression fixes this: at each monthly refit, the P10/P90
+  models are trained without the last 56 days, and their errors on those days set how much to
+  widen the interval. Mean pinball loss drops from 1,269 to 1,184.
+- **Per-hour margins:** one margin for all hours gives 81.4% overall but only 72.7-77.3% for
+  hours 11-16. A separate margin per hour of day keeps every hour between 79.8% and 84.2%
+  ([`results/coverage_by_hour.csv`](results/coverage_by_hour.csv)), for intervals 4% wider
+  on average (12,602 vs 12,125 MW).
+- **Weather adds little:** dropping all weather features raises MAE from 3,668 to 3,785 MW.
+  Weather here is observed, not forecast, so even this small gain is an upper bound.
+- **Setup:** target is demand divided by the mean of the last 168 known hours, so the model
+  learns shape and the level carries growth. Refit monthly on all data before the forecast
+  time. Lags use only data known at 10:00 the day before.
+
+| | |
+|---|---|
+| ![Error by hour](results/figures/error_by_hour.png) | ![Feature importance](results/figures/lightgbm_importance.png) |
+
+From [`results/lightgbm_importance.csv`](results/lightgbm_importance.csv) (share of gain,
+median model, averaged over monthly refits): the lag two days back at the same hour leads
+(29.4%), then the 24 h lag (9.72%), the last known hour (8.74%) and the 168 h lag (8.1%).
+Day of week (6.36%), day of year (5.54%) and daily max temperature (5.24%) follow.
+
+From [`results/error_by_hour_gw.csv`](results/error_by_hour_gw.csv): LightGBM error is lowest
+for hours 00-09 (2.75-3.42 GW), where yesterday's value is known, and highest at 14:00
+(4.72 GW).
+
 ## How to run
 
 Requires Python 3.13 and `make`.
@@ -131,7 +173,7 @@ make setup                      # create .venv, install dependencies, register n
 # download raw data into data/raw/ (see data/README.md)
 make data                       # fetch weather, write results/data_validation.json
 make eda                        # re-run notebooks/01_eda.ipynb
-make backtest                   # baselines -> results/baselines.csv, results/predictions/
+make backtest                   # baselines + LightGBM -> results/*.csv, results/predictions/
 make test                       # pytest
 make lint                       # ruff
 ```
@@ -143,8 +185,8 @@ On Windows without `python` on PATH: `make setup PYTHON="py -3.13"`.
 ```
 src/
   data/       loaders, validation, weather
-  features/   calendar, lags, weather, holidays      (planned)
-  models/     baselines (LightGBM, LSTM, Transformer planned)
+  features/   calendar, lags, weather, holidays
+  models/     baselines, LightGBM (LSTM, Transformer planned)
   eval/       backtest.py, metrics.py
   optimize/   reserve decision                       (planned)
   serve/      FastAPI app                            (planned)

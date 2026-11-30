@@ -22,6 +22,7 @@ lint:
 
 backtest:
 	$(VENV_PY) -m src.eval.backtest
+	$(VENV_PY) -m src.models.lgbm
 
 data:
 	$(VENV_PY) -m src.data.weather
