@@ -1,0 +1,307 @@
+{
+  "daily_profile_gw": {
+    "Winter (Dec-Feb)": {
+      "peak_hour": 10,
+      "peak": 180.2,
+      "trough_hour": 3,
+      "trough": 126.7
+    },
+    "Summer (Mar-May)": {
+      "peak_hour": 11,
+      "peak": 172.9,
+      "trough_hour": 4,
+      "trough": 152.2
+    },
+    "Monsoon (Jun-Sep)": {
+      "peak_hour": 20,
+      "peak": 175.0,
+      "trough_hour": 4,
+      "trough": 156.7
+    },
+    "Post-monsoon (Oct-Nov)": {
+      "peak_hour": 18,
+      "peak": 163.0,
+      "trough_hour": 3,
+      "trough": 130.7
+    }
+  },
+  "weekly_pct_of_mean_by_day": {
+    "Mon": 99.46,
+    "Tue": 100.68,
+    "Wed": 100.92,
+    "Thu": 100.84,
+    "Fri": 100.99,
+    "Sat": 100.3,
+    "Sun": 96.81
+  },
+  "sunday_vs_weekday_pct": -3.75,
+  "annual_mean_gw": {
+    "2019": 146.8,
+    "2020": 142.0,
+    "2021": 156.3,
+    "2022": 168.9,
+    "2023": 180.8
+  },
+  "annual_growth_pct": {
+    "2020": -3.3,
+    "2021": 10.1,
+    "2022": 8.1,
+    "2023": 7.1
+  },
+  "cagr_2019_2023_pct": 5.34,
+  "max_hour_gw": {
+    "ts": "2023-09-01 12:00:00+05:30",
+    "gw": 237.4
+  },
+  "north_rel_demand_by_delhi_temp_band": {
+    "(-10, 15]": 91.9,
+    "(15, 20]": 85.4,
+    "(20, 25]": 83.9,
+    "(25, 30]": 105.7,
+    "(30, 35]": 117.8,
+    "(35, 50]": 128.1
+  },
+  "corr_daily_rel_demand_vs_temp": {
+    "all_india": 0.535,
+    "north_vs_delhi": 0.621,
+    "north_vs_delhi_above_25C": 0.488
+  },
+  "holiday_days_analysed": 91,
+  "holiday_mean_effect_pct": -2.93,
+  "holiday_effect_by_name_pct": {
+    "Diwali": -11.87,
+    "Holi": -9.92,
+    "Republic Day": -5.12,
+    "Dussehra": -4.62,
+    "Independence Day": -4.59,
+    "Buddha Purnima": -4.55,
+    "Mahavira's Birthday": -4.03,
+    "Mahatma Gandhi's Birthday": -4.0,
+    "Eid al-Adha": -2.31,
+    "Maha Shivaratri": -1.77,
+    "Prophet's Birthday": -1.31,
+    "Good Friday": -0.59,
+    "Ram Navami": -0.37,
+    "Janmashtami (Vaishnava)": -0.37,
+    "Guru Nanak's Birthday": -0.34,
+    "Ashura": -0.27,
+    "Eid al-Fitr": -0.12,
+    "Dr. B. R. Ambedkar's Birthday": 0.83,
+    "Christmas": 2.1
+  },
+  "outlier_days": 29,
+  "outlier_days_in_lockdown": 0,
+  "outlier_days_on_holidays": 5,
+  "outlier_list": [
+    {
+      "date": "2019-10-28",
+      "gw": 109.3,
+      "z": -4.4,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2020-03-10",
+      "gw": 127.9,
+      "z": -4.0,
+      "holiday": "Holi",
+      "in_lockdown": false
+    },
+    {
+      "date": "2020-06-05",
+      "gw": 129.1,
+      "z": -4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2020-11-15",
+      "gw": 116.1,
+      "z": -4.7,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2020-11-16",
+      "gw": 118.6,
+      "z": -4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2021-07-07",
+      "gw": 186.7,
+      "z": 4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2021-08-22",
+      "gw": 154.6,
+      "z": -4.5,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2021-11-05",
+      "gw": 121.8,
+      "z": -4.6,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-05-22",
+      "gw": 167.3,
+      "z": -4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-05-23",
+      "gw": 163.7,
+      "z": -5.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-05-24",
+      "gw": 166.0,
+      "z": -4.5,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-06-19",
+      "gw": 165.7,
+      "z": -4.3,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-08-15",
+      "gw": 151.2,
+      "z": -5.2,
+      "holiday": "Independence Day",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-10-24",
+      "gw": 131.4,
+      "z": -5.0,
+      "holiday": "Diwali",
+      "in_lockdown": false
+    },
+    {
+      "date": "2022-10-25",
+      "gw": 129.0,
+      "z": -5.6,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-03-19",
+      "gw": 146.9,
+      "z": -5.4,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-04-18",
+      "gw": 201.3,
+      "z": 4.9,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-04-19",
+      "gw": 200.0,
+      "z": 4.6,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-04-20",
+      "gw": 198.1,
+      "z": 4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-04-30",
+      "gw": 158.9,
+      "z": -5.2,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-05-01",
+      "gw": 148.8,
+      "z": -7.6,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-05-02",
+      "gw": 154.3,
+      "z": -6.2,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-05-03",
+      "gw": 158.9,
+      "z": -5.2,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-05-04",
+      "gw": 162.0,
+      "z": -4.4,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-11-12",
+      "gw": 148.2,
+      "z": -5.4,
+      "holiday": "Diwali",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-11-13",
+      "gw": 143.5,
+      "z": -6.3,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2023-11-14",
+      "gw": 150.3,
+      "z": -4.6,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2024-03-03",
+      "gw": 167.8,
+      "z": -4.1,
+      "holiday": "",
+      "in_lockdown": false
+    },
+    {
+      "date": "2024-03-25",
+      "gw": 168.6,
+      "z": -5.8,
+      "holiday": "Holi",
+      "in_lockdown": false
+    }
+  ],
+  "region_share_pct": {
+    "north": 29.9,
+    "west": 31.4,
+    "east": 11.6,
+    "south": 25.8,
+    "northeast": 1.3
+  }
+}

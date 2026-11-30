@@ -9,6 +9,9 @@ description = "Day-ahead hourly electricity demand forecast for India with predi
 requires-python = ">=3.13"
 dependencies = [
     "pandas",
+    "openpyxl",
+    "holidays",
+    "matplotlib",
     "numpy",
     "scikit-learn",
     "lightgbm",
@@ -20,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "nbconvert", "nbformat", "ipykernel"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]

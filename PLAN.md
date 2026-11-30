@@ -28,13 +28,16 @@ Build: (1) a day-ahead hourly forecaster with 10/50/90 percentile outputs, (2) a
 
 ## Data (check each license before publishing)
 
-| Role | Source |
-|---|---|
-| Main: Delhi hourly load + weather, 2018-01-01 to 2025-03-25 (60,593 hourly rows) | IEEE DataPort: "Multi-Year Hourly Electricity Demand and Weather Dataset for Probabilistic Load Forecasting and Energy Management in Delhi India" (may need a free login) |
-| National: India demand, solar, wind, hourly, Sep 2021 to Jun 2025 | Mendeley Data, DOI 10.17632/y58jknpgs8.2 (Grid-India data) |
-| Baseline vs an operator's own forecast | Open Power System Data time series (load plus ENTSO-E day-ahead load forecast), data.open-power-system-data.org/time_series |
-| Extra weather (if needed) | Open-Meteo historical API (archive-api.open-meteo.com), CC BY 4.0, free for non-commercial |
-| Comparison with published papers | PJM hourly energy consumption |
+| Role | Source | License |
+|---|---|---|
+| Main: all-India + 5 regional grids, hourly, 2019-01-01 to 2024-04-30 (46,728 rows) | Kaggle: "Hourly Load India - Electrical Load Forecasting" (shubhamvashisht) | CC BY 4.0 |
+| Reference + April 2024 correction: all-India demand, solar, wind, hourly, 2024-01-01 to 2025-06-24 | Mendeley Data, DOI 10.17632/y58jknpgs8.2 (Grid-India data) | CC BY 4.0 |
+| Weather: hourly temperature + humidity, one city per region | Open-Meteo historical API (archive-api.open-meteo.com) | CC BY 4.0 |
+| Baseline vs an operator's own forecast (optional) | Open Power System Data time series (load plus ENTSO-E day-ahead load forecast), data.open-power-system-data.org/time_series | check |
+| Comparison with published papers (optional) | PJM hourly energy consumption | check |
+
+Dropped: IEEE DataPort Delhi dataset (needs a paid subscription). Kaggle April 2024 is
+corrected with Mendeley values; evidence in `data/README.md`.
 
 If a dataset needs a login, download it manually into `data/raw/` and let Claude Code write the loader.
 
@@ -75,7 +78,7 @@ Done when: `make test` and `make lint` run clean.
 
 Prompt:
 ```
-Write loaders in src/data for the Delhi load+weather file in data/raw/. Validate: hourly continuity, duplicate timestamps, missing values, timezone, units. Report gaps. Write tests. Then create notebooks/01_eda.ipynb with plots for daily and weekly seasonality, yearly trend, load vs temperature, holiday effects, and outliers. Save key figures in results/figures/. Summarize findings in results/eda_notes.md.
+Write loaders in src/data for the demand and weather files in data/raw/. Validate: hourly continuity, duplicate timestamps, missing values, timezone, units. Report gaps. Write tests. Then create notebooks/01_eda.ipynb with plots for daily and weekly seasonality, yearly trend, load vs temperature, holiday effects, and outliers. Save key figures in results/figures/. Summarize findings in results/eda_notes.md.
 ```
 Done when: gap and outlier handling is documented, tests pass.
 
@@ -123,7 +126,7 @@ Done when: `docker compose up` serves the API, CI is green.
 
 Prompt:
 ```
-Write README.md: problem statement, data sources and licenses, architecture diagram (mermaid), how to run, results tables copied from results/ files only, ablations, failure analysis, limitations (cost assumptions are not real, results are for Delhi only), and next steps. Add a short "How I would deploy this in production" section. Do not include any number that is not in results/.
+Write README.md: problem statement, data sources and licenses, architecture diagram (mermaid), how to run, results tables copied from results/ files only, ablations, failure analysis, limitations (cost assumptions are not real, results are for all-India national demand only), and next steps. Add a short "How I would deploy this in production" section. Do not include any number that is not in results/.
 ```
 
 ---
@@ -146,7 +149,7 @@ Write README.md: problem statement, data sources and licenses, architecture diag
 
 ## Resume bullets (fill with real numbers from results/)
 
-- Built a day-ahead **load forecaster** on **60K+ hourly Delhi observations** with **LightGBM** and **transformer** models, cutting **MAE by X%** vs **seasonal naive**.
+- Built a day-ahead **load forecaster** on **46K+ hourly all-India observations** with **LightGBM** and **transformer** models, cutting **MAE by X%** vs **seasonal naive**.
 - Produced **quantile forecasts** (P10/P50/P90) with **Z% interval coverage** and a **reserve optimizer** that reduced simulated shortfall and surplus cost by **Y%**.
 - Shipped a **FastAPI + Docker** service with **CI**, **drift monitoring** and **p95 latency of N ms**.
 
