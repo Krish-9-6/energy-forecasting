@@ -44,7 +44,7 @@ flowchart LR
 |---|---|---|
 | 0 | Repo, tooling, CI skeleton | Done |
 | 1 | Data loading, validation, EDA | Done |
-| 2 | Backtest harness, metrics, baselines, leakage test | Planned |
+| 2 | Backtest harness, metrics, baselines, leakage test | Done |
 | 3 | Features, LightGBM point and quantile models | Planned |
 | 4 | LSTM and Transformer, model comparison, failure analysis | Planned |
 | 5 | Reserve optimizer (newsvendor vs fixed margin) | Planned |
@@ -103,6 +103,25 @@ From [`results/eda_stats.json`](results/eda_stats.json); full notes in
   in unusually cool or hot spells. The 2020 lockdown is a weeks-long shift, not a point
   outlier.
 
+## Baselines
+
+Rolling-origin backtest, 2023-05-01 to 2024-04-30 (366 days, 8,784 hours). Each day's
+forecast is made at 10:00 the day before and sees only data up to 09:00. From
+[`results/baselines.csv`](results/baselines.csv); errors in MW.
+
+| Model | MAE | RMSE | MAPE % | Mean pinball | 80% coverage % | 80% width |
+|---|---|---|---|---|---|---|
+| Seasonal naive (same hour last week) | 8,340 | 11,078 | 4.60 | 2,686 | 76.0 | 25,816 |
+| Same hour, last available day | 5,778 | 7,980 | 3.16 | 1,879 | 79.1 | 18,739 |
+| ETS (weekly seasonality, 28-day window) | 5,502 | 7,277 | 3.03 | 1,772 | 78.4 | 17,125 |
+
+- "Last available day" uses yesterday for hours before 10:00 and the day before yesterday
+  for later hours, because yesterday's later hours are not known at forecast time.
+- Naive intervals are empirical quantiles of the same rule's errors over the previous
+  56 days; ETS intervals are its analytic 80% interval.
+- A leakage test corrupts all data after the forecast time and checks forecasts do not
+  change; a deliberately leaky model is included to prove the test catches leaks.
+
 ## How to run
 
 Requires Python 3.13 and `make`.
@@ -112,6 +131,7 @@ make setup                      # create .venv, install dependencies, register n
 # download raw data into data/raw/ (see data/README.md)
 make data                       # fetch weather, write results/data_validation.json
 make eda                        # re-run notebooks/01_eda.ipynb
+make backtest                   # baselines -> results/baselines.csv, results/predictions/
 make test                       # pytest
 make lint                       # ruff
 ```
@@ -124,12 +144,12 @@ On Windows without `python` on PATH: `make setup PYTHON="py -3.13"`.
 src/
   data/       loaders, validation, weather
   features/   calendar, lags, weather, holidays      (planned)
-  models/     baselines, LightGBM, LSTM, Transformer (planned)
-  eval/       backtest.py, metrics.py                (planned)
+  models/     baselines (LightGBM, LSTM, Transformer planned)
+  eval/       backtest.py, metrics.py
   optimize/   reserve decision                       (planned)
   serve/      FastAPI app                            (planned)
   monitor/    drift checks                           (planned)
-tests/        data loading and validation tests
+tests/        data, metrics and leakage tests
 notebooks/    exploration only
 results/      metrics, figures, notes (committed)
 data/         raw/ and processed/ are git-ignored; README.md has download steps
