@@ -25,6 +25,7 @@ backtest:
 	$(VENV_PY) -m src.models.lgbm
 	$(VENV_PY) -m src.models.deep
 	$(VENV_PY) -m src.eval.compare
+	$(VENV_PY) -m src.optimize.reserve
 
 data:
 	$(VENV_PY) -m src.data.weather

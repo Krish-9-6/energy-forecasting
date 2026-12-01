@@ -47,7 +47,7 @@ flowchart LR
 | 2 | Backtest harness, metrics, baselines, leakage test | Done |
 | 3 | Features, LightGBM point and quantile models, conformal intervals | Done |
 | 4 | LSTM and Transformer, model comparison, failure analysis | Done |
-| 5 | Reserve optimizer (newsvendor vs fixed margin) | Planned |
+| 5 | Reserve optimizer (newsvendor vs fixed margin) | Done |
 | 6 | FastAPI, drift monitoring, Docker, full CI | Planned |
 
 ## Data
@@ -220,6 +220,45 @@ known after the fact (thresholds in `src/eval/compare.py`).
   partly selection bias (days were picked because LightGBM did badly), but it suggests an
   ensemble may help on unusual days.
 
+## Reserve decision
+
+`src/optimize/reserve.py` turns the LightGBM P10/P50/P90 forecast into a supply commitment for
+each hour. Demand above the commitment costs `shortfall` per MWh; unused commitment costs
+`surplus` per MWh. The **newsvendor** policy commits the forecast quantile at the critical
+ratio shortfall / (shortfall + surplus), read from a split normal through P10/P50/P90. It is
+compared with fixed margins of 0%, 3% and 5% above P50, and with the best fixed margin
+**chosen in hindsight on the test year itself**, which no real operator could pick in advance.
+
+> **The costs are assumptions, not real tariffs** ([`configs/costs.toml`](configs/costs.toml)).
+> Base case: shortfall INR 10,000/MWh (near the Indian power exchange price ceiling), surplus
+> INR 2,000/MWh. Results hold only under these assumptions.
+
+Simulated over the whole test year, from [`results/optimizer.csv`](results/optimizer.csv)
+(cost in INR crore, energy in MWh):
+
+| Scenario (shortfall / surplus) | Policy | Total cost | Shortfall hours | Shortfall MWh | Surplus MWh |
+|---|---|---|---|---|---|
+| Base (10,000 / 2,000) | Newsvendor | 11,815 | 931 | 1,974,884 | 49,202,568 |
+| | Fixed 3% | 13,212 | 684 | 1,766,129 | 57,231,233 |
+| | Fixed 1.8% (best in hindsight) | 12,038 | 1,522 | 4,054,307 | 39,919,417 |
+| Cheap shortfall (4,000 / 2,000) | Newsvendor | 8,549 | 2,341 | 6,044,486 | 30,658,414 |
+| | Fixed 0.6% (best in hindsight) | 8,663 | 3,000 | 9,015,988 | 25,281,103 |
+| Costly shortfall (20,000 / 1,000) | Newsvendor | 8,715 | 226 | 494,822 | 77,258,048 |
+| | Fixed 3.8% (best in hindsight) | 8,884 | 410 | 966,976 | 69,498,743 |
+
+- **Newsvendor beats every fixed margin** whenever costs are asymmetric. In the base case it is
+  10.6% cheaper than the best configured rule (fixed 3%) and 1.85% cheaper than the best fixed
+  margin chosen in hindsight. Against the hindsight-tuned margin, savings are 1.31% to 1.90%
+  across scenarios.
+- **Why:** a fixed margin adds the same share every hour. The newsvendor adds reserve where the
+  forecast interval is wide and less where it is narrow, so it has fewer shortfall hours than
+  the hindsight margin (931 vs 1,522) and pays for it with 23% more surplus MWh.
+- **Symmetric costs:** the critical ratio is 0.5, so the newsvendor commits P50 and equals
+  the 0% rule.
+- The fixed rules need the right percentage for each cost ratio (0.6% to 3.8% in hindsight);
+  the newsvendor adjusts by itself.
+- The full table also lists fixed 0% and 5% for every scenario.
+
 ## How to run
 
 Requires Python 3.13 and `make`.
@@ -229,7 +268,7 @@ make setup                      # create .venv, install dependencies, register n
 # download raw data into data/raw/ (see data/README.md)
 make data                       # fetch weather, write results/data_validation.json
 make eda                        # re-run notebooks/01_eda.ipynb
-make backtest                   # baselines, LightGBM, LSTM, Transformer, comparison
+make backtest                   # baselines, LightGBM, LSTM, Transformer, comparison, reserve
 make test                       # pytest
 make lint                       # ruff
 ```
@@ -244,10 +283,10 @@ src/
   features/   calendar, lags, weather, holidays
   models/     baselines, LightGBM, LSTM, Transformer
   eval/       backtest.py, metrics.py, compare.py (comparison, worst days)
-  optimize/   reserve decision                       (planned)
+  optimize/   reserve decision (newsvendor vs fixed margin)
   serve/      FastAPI app                            (planned)
   monitor/    drift checks                           (planned)
-configs/      deep model settings and seeds
+configs/      deep model settings and seeds, cost assumptions
 tests/        data, metrics and leakage tests
 notebooks/    exploration only
 results/      metrics, figures, notes (committed)
@@ -261,6 +300,9 @@ data/         raw/ and processed/ are git-ignored; README.md has download steps
   model result.
 - One city per region represents regional weather.
 - Regional data ends in March 2024 (April 2024 regional values are missing).
+- Reserve costs are assumptions, not real tariffs or market prices. The ranking of policies
+  holds across the four cost scenarios tried; the rupee totals do not mean anything outside
+  them.
 
 ## License and attribution
 

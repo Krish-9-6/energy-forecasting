@@ -1,0 +1,28 @@
+# Reserve decision costs (src/optimize/reserve.py). INR per MWh.
+#
+# ASSUMPTIONS, NOT REAL TARIFFS. These numbers are illustrative orders of magnitude chosen to
+# test the decision rule. Results in results/optimizer.csv are only valid under them.
+#   shortfall: cost per MWh of demand above the committed supply (emergency purchase or load
+#              shedding). Assumed near the Indian power exchange price ceiling of INR 10/kWh.
+#   surplus:   cost per MWh of committed supply that goes unused (holding and part-load cost
+#              of reserve). Assumed.
+
+[scenarios.base]
+shortfall = 10000
+surplus = 2000
+
+[scenarios.cheap_shortfall]
+shortfall = 4000
+surplus = 2000
+
+[scenarios.costly_shortfall]
+shortfall = 20000
+surplus = 1000
+
+[scenarios.symmetric]
+shortfall = 2000
+surplus = 2000
+
+[fixed]
+# Fixed-percentage policies: commit p50 * (1 + pct / 100). Assumed operator rules of thumb.
+pct = [0, 3, 5]
