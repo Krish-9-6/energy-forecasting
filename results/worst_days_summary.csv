@@ -1,0 +1,8 @@
+tag,pct_of_worst_20,pct_of_all_days
+cool,20.0,3.6
+demand_drop,40.0,8.2
+demand_surge,0.0,6.8
+heat,0.0,4.9
+holiday,25.0,4.9
+near_holiday,10.0,9.8
+none,40.0,68.0

@@ -46,7 +46,7 @@ flowchart LR
 | 1 | Data loading, validation, EDA | Done |
 | 2 | Backtest harness, metrics, baselines, leakage test | Done |
 | 3 | Features, LightGBM point and quantile models, conformal intervals | Done |
-| 4 | LSTM and Transformer, model comparison, failure analysis | Planned |
+| 4 | LSTM and Transformer, model comparison, failure analysis | Done |
 | 5 | Reserve optimizer (newsvendor vs fixed margin) | Planned |
 | 6 | FastAPI, drift monitoring, Docker, full CI | Planned |
 
@@ -164,6 +164,62 @@ From [`results/error_by_hour_gw.csv`](results/error_by_hour_gw.csv): LightGBM er
 for hours 00-09 (2.75-3.42 GW), where yesterday's value is known, and highest at 14:00
 (4.72 GW).
 
+## Deep models and model comparison
+
+`src/models/deep.py`: a bidirectional LSTM over hourly steps and a PatchTST-style Transformer
+(one token per 24-hour patch). Both read the 168 known hours plus the target day's calendar and
+weather, use the same demand / level target as LightGBM, output P10/P50/P90 trained with
+pinball loss, and get the same per-hour conformal margins. Refit monthly with seed 0; settings
+in [`configs/deep.toml`](configs/deep.toml). CPU only, 40 epochs per refit.
+
+All models, same backtest, from [`results/model_comparison.csv`](results/model_comparison.csv)
+(MW, sorted by mean pinball loss; LightGBM variants other than the main one omitted):
+
+| Model | MAE | RMSE | MAPE % | Mean pinball | 80% coverage % | 80% width |
+|---|---|---|---|---|---|---|
+| LightGBM quantile + per-hour conformal | 3,668 | 4,902 | 2.00 | 1,184 | 82.3 | 12,602 |
+| ETS (weekly) | 5,502 | 7,277 | 3.03 | 1,772 | 78.4 | 17,125 |
+| Transformer (PatchTST-style) | 5,702 | 7,246 | 3.11 | 1,780 | 78.4 | 17,828 |
+| Same hour, last available day | 5,778 | 7,980 | 3.16 | 1,879 | 79.1 | 18,739 |
+| LSTM | 6,182 | 7,750 | 3.38 | 1,939 | 78.2 | 19,655 |
+| Seasonal naive (168 h) | 8,340 | 11,078 | 4.60 | 2,686 | 76.0 | 25,816 |
+
+- **Deep models lose.** The Transformer is 55% worse than LightGBM on MAE and no better than
+  ETS; the LSTM is behind even the same-hour-last-available-day baseline. LightGBM has the
+  lowest MAE in every month
+  ([`results/model_comparison_by_month_gw.csv`](results/model_comparison_by_month_gw.csv)).
+  Likely reason: one sample per forecast day gives about 1,500 training sequences, small for a
+  neural net; no tuning was done.
+
+### Failure analysis: the 20 worst days
+
+The 20 test days with the highest daily MAE for LightGBM, from
+[`results/worst_days.csv`](results/worst_days.csv) and
+[`results/worst_days_summary.csv`](results/worst_days_summary.csv). Tags are rules on data
+known after the fact (thresholds in `src/eval/compare.py`).
+
+| Tag | Share of worst 20 | Share of all test days |
+|---|---|---|
+| Demand fell more than 8% vs the same weekday a week earlier | 40% | 8.2% |
+| Public holiday | 25% | 4.9% |
+| Daily mean temperature at least 2 °C below the month's average | 20% | 3.6% |
+| Day next to a holiday | 10% | 9.8% |
+| Temperature at least 2 °C above the month's average | 0% | 4.9% |
+| No tag | 40% | 68.0% |
+
+- **Over-forecasting dominates:** LightGBM forecast too high on 16 of the 20 days. The model
+  misses sudden drops, not peaks.
+- **Holidays:** Guru Nanak's Birthday, Janmashtami, Diwali, Buddha Purnima, Independence Day
+  and Holi are on the list. Holiday flags exist, but each holiday appears only 4-5 times in
+  training.
+- **Cool spells:** the worst day, 2023-05-01 (13.8 GW MAE), was 4.25 °C cooler than an
+  average May day and demand was 15.9% below the week before; 2023-05-03 looks the same.
+- **No heatwaves** among the worst days: hot days raise demand in ways the lags and weather
+  features already track.
+- On these days the Transformer beats LightGBM 17 times out of 20 and the LSTM 14. This is
+  partly selection bias (days were picked because LightGBM did badly), but it suggests an
+  ensemble may help on unusual days.
+
 ## How to run
 
 Requires Python 3.13 and `make`.
@@ -173,7 +229,7 @@ make setup                      # create .venv, install dependencies, register n
 # download raw data into data/raw/ (see data/README.md)
 make data                       # fetch weather, write results/data_validation.json
 make eda                        # re-run notebooks/01_eda.ipynb
-make backtest                   # baselines + LightGBM -> results/*.csv, results/predictions/
+make backtest                   # baselines, LightGBM, LSTM, Transformer, comparison
 make test                       # pytest
 make lint                       # ruff
 ```
@@ -186,11 +242,12 @@ On Windows without `python` on PATH: `make setup PYTHON="py -3.13"`.
 src/
   data/       loaders, validation, weather
   features/   calendar, lags, weather, holidays
-  models/     baselines, LightGBM (LSTM, Transformer planned)
-  eval/       backtest.py, metrics.py
+  models/     baselines, LightGBM, LSTM, Transformer
+  eval/       backtest.py, metrics.py, compare.py (comparison, worst days)
   optimize/   reserve decision                       (planned)
   serve/      FastAPI app                            (planned)
   monitor/    drift checks                           (planned)
+configs/      deep model settings and seeds
 tests/        data, metrics and leakage tests
 notebooks/    exploration only
 results/      metrics, figures, notes (committed)

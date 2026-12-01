@@ -61,9 +61,9 @@ def calendar_features(index: pd.DatetimeIndex) -> pd.DataFrame:
     day = index.tz_localize(None).normalize()
     return pd.DataFrame({
         "hour": index.hour,
-        "dow": index.dayofweek,
+        "dow": index.day_of_week,
         "month": index.month,
-        "doy": index.dayofyear,
+        "doy": index.day_of_year,
         "is_holiday": (names != "").to_numpy().astype(int),
         "is_diwali": names.str.contains("Diwali").to_numpy().astype(int),
         "is_holi": names.str.contains("Holi").to_numpy().astype(int),

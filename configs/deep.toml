@@ -1,0 +1,19 @@
+# Deep model settings (src/models/deep.py). [train] is shared; one section per architecture.
+[train]
+seed = 0
+epochs = 40
+batch_size = 64
+lr = 1e-3
+weight_decay = 1e-4
+calib_days = 56  # held out for split-CQR margins, same as LightGBM
+
+[lstm]
+d_model = 64
+layers = 1
+dropout = 0.1
+
+[transformer]
+d_model = 64
+layers = 2
+heads = 4
+dropout = 0.1
