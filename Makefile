@@ -24,6 +24,9 @@ backtest:
 	$(VENV_PY) -m src.eval.backtest
 	$(VENV_PY) -m src.models.lgbm
 	$(VENV_PY) -m src.models.deep
+	$(VENV_PY) -m src.models.xgb tune
+	$(VENV_PY) -m src.models.xgb
+	$(VENV_PY) -m src.models.ensemble
 	$(VENV_PY) -m src.eval.compare
 	$(VENV_PY) -m src.optimize.reserve
 

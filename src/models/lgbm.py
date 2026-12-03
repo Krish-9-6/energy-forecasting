@@ -10,6 +10,9 @@ set a margin q per hour of day, and the interval is [p10 - q, p90 + q]. Raw quan
 fit too tightly in-sample (54.4% coverage for a nominal 80%). One margin for all hours gave
 81.4% overall but 72.7-77.3% for hours 11-16, so margins are computed per hour (56 held-out
 days = 56 scores per hour).
+
+`learner="xgboost"` swaps only the tree library (XGBoost quantile regression, settings in
+XGB_PARAMS); features, target, refit and conformal margins stay the same. See src/models/xgb.py.
 """
 
 import numpy as np
@@ -21,6 +24,11 @@ from src.features.build import WEATHER_COLS, build_features
 
 PARAMS = dict(n_estimators=500, learning_rate=0.05, num_leaves=63, min_child_samples=50,
               subsample=0.8, subsample_freq=1, colsample_bytree=0.8, verbose=-1, random_state=0)
+# XGBoost set up like PARAMS: leaf-wise growth with 63 leaves. Its quantile objective uses unit
+# hessians, so min_child_weight counts rows like min_child_samples.
+XGB_PARAMS = dict(n_estimators=500, learning_rate=0.05, tree_method="hist",
+                  grow_policy="lossguide", max_depth=0, max_leaves=63, min_child_weight=50,
+                  subsample=0.8, colsample_bytree=0.8, random_state=0, n_jobs=8)
 QUANTILES = {"p10": 0.1, "p50": 0.5, "p90": 0.9}
 ALPHA = 0.2  # target miscoverage of the p10-p90 interval
 
@@ -32,10 +40,11 @@ def conformal_margin(scores: np.ndarray, alpha: float = ALPHA) -> float:
 
 
 def fit(history: pd.DataFrame, median: str = "quantile", weather: bool = True,
-        calib_days: int | None = 56, per_hour: bool = True) -> dict:
+        calib_days: int | None = 56, per_hour: bool = True, learner: str = "lightgbm",
+        params: dict | None = None) -> dict:
     """Train p10/p50/p90 models on `history`. median="quantile": p50 from a 0.5-quantile model;
     "l2": p50 from a squared-error model. p10/p90 are widened by CQR unless calib_days is None;
-    per_hour=False uses one margin for all hours."""
+    per_hour=False uses one margin for all hours. `params` override the learner's defaults."""
     w = history[WEATHER_COLS] if weather else None
     idx = history.index[24 * 8:]  # need 168 h of lags + a day of anchor offset
     X = build_features(history[TARGET], idx, w)
@@ -46,9 +55,16 @@ def fit(history: pd.DataFrame, median: str = "quantile", weather: bool = True,
     X, y = X[ok], y[ok]
 
     def train(col, rows):
-        obj = dict(objective="regression") if (col == "p50" and median == "l2") else \
+        l2 = col == "p50" and median == "l2"
+        if learner == "xgboost":
+            from xgboost import XGBRegressor  # "train" extra only; the API serves LightGBM
+
+            obj = dict(objective="reg:squarederror") if l2 else \
+                dict(objective="reg:quantileerror", quantile_alpha=QUANTILES[col])
+            return XGBRegressor(**{**XGB_PARAMS, **(params or {})}, **obj).fit(X[rows], y[rows])
+        obj = dict(objective="regression") if l2 else \
             dict(objective="quantile", alpha=QUANTILES[col])
-        return LGBMRegressor(**PARAMS, **obj).fit(X[rows], y[rows])
+        return LGBMRegressor(**{**PARAMS, **(params or {})}, **obj).fit(X[rows], y[rows])
 
     everything = np.ones(len(X), dtype=bool)
     models = {"p50": train("p50", everything)}
@@ -84,15 +100,16 @@ def predict(fitted: dict, history: pd.DataFrame, exog: pd.DataFrame) -> pd.DataF
 
 
 def lightgbm(median: str = "quantile", weather: bool = True, calib_days: int | None = 56,
-             per_hour: bool = True, importance: list | None = None):
+             per_hour: bool = True, importance: list | None = None, **learner):
     """Backtest model: refit with `fit` at the first forecast of each month.
+    `learner` passes learner= / params= on to `fit`.
     If `importance` is a list, each refit's gain importance of the p50 model is appended."""
     state = {}
 
     def model(history: pd.DataFrame, exog: pd.DataFrame) -> pd.DataFrame:
         month = exog.index[0].strftime("%Y-%m")
         if state.get("month") != month:
-            state["fitted"] = fit(history, median, weather, calib_days, per_hour)
+            state["fitted"] = fit(history, median, weather, calib_days, per_hour, **learner)
             state["month"] = month
             if importance is not None:
                 p50 = state["fitted"]["models"]["p50"]

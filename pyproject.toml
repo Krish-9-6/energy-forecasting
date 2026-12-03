@@ -21,8 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Baselines (statsmodels), deep models (torch), experiment tracking and plots.
-train = ["torch", "statsmodels", "mlflow", "matplotlib"]
+# Baselines (statsmodels), deep models (torch), XGBoost, experiment tracking and plots.
+train = ["torch", "statsmodels", "mlflow", "matplotlib", "xgboost>=2.0"]
 dev = ["pytest", "ruff", "httpx", "nbconvert", "nbformat", "ipykernel"]
 
 [tool.setuptools.packages.find]

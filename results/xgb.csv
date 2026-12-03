@@ -1,0 +1,2 @@
+model,mae,rmse,mape,pinball_p10,pinball_p50,pinball_p90,pinball_mean,coverage_80,width_80,n_hours,setup,test_start,test_end
+xgboost_quantile,3706.1059,4950.1786,2.0207,926.6888,1853.053,799.7642,1193.1687,82.1494,12574.916,8784,depth6,2023-05-01,2024-04-30

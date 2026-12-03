@@ -1,6 +1,6 @@
 """Compare every backtested model and analyse the worst forecast days.
 
-Reads results/{baselines,lightgbm,deep}.csv and results/predictions/*.csv, writes:
+Reads results/{baselines,lightgbm,xgb,deep,ensemble}.csv and results/predictions/*.csv, writes:
 - results/model_comparison.csv: all models, sorted by mean pinball loss
 - results/model_comparison_by_month_gw.csv (+ figure): MAE per month, best tree vs deep models
 - results/worst_days.csv: the 20 days with the highest daily MAE for the best model, tagged
@@ -27,8 +27,8 @@ COLUMNS = ["model", "mae", "rmse", "mape", "pinball_mean", "coverage_80", "width
 
 
 def comparison() -> pd.DataFrame:
-    table = pd.concat([pd.read_csv(RESULTS / f) for f in ("baselines.csv", "lightgbm.csv",
-                                                          "deep.csv")])
+    files = ["baselines.csv", "lightgbm.csv", "xgb.csv", "deep.csv", "ensemble.csv"]
+    table = pd.concat([pd.read_csv(RESULTS / f) for f in files])
     return table[COLUMNS].sort_values("pinball_mean").reset_index(drop=True)
 
 

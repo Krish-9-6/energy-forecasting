@@ -76,3 +76,19 @@ def test_lightgbm_beats_noise_on_synthetic():
     assert (preds["p10"] <= preds["p90"]).all()
     # conformal margin is non-negative here (in-sample quantiles are too tight), so it widens
     assert (preds["p90"] - preds["p10"]).mean() > (raw["p90"] - raw["p10"]).mean()
+
+
+def test_xgboost_does_not_leak():
+    make = lambda d: lightgbm(calib_days=7, learner="xgboost", params=dict(n_estimators=20))  # noqa: E731
+    assert not leaks_future(make, DATA, DAY, exog_cols=WEATHER_COLS)
+
+
+def test_blend_keeps_quantiles_ordered():
+    from src.models.ensemble import blend
+
+    idx = pd.date_range("2024-01-01", periods=3, freq="h")
+    a = pd.DataFrame({"y": 5.0, "p10": [1.0, 2, 3], "p50": [2.0, 3, 4], "p90": [3.0, 4, 5]}, idx)
+    b = a.assign(p10=a.p10 + 2, p50=a.p50 + 2, p90=a.p90 + 2)
+    out = blend(a, b, 0.25)
+    assert np.allclose(out["p50"], a["p50"] + 0.5) and (out["y"] == 5).all()
+    assert (out["p10"] <= out["p50"]).all() and (out["p50"] <= out["p90"]).all()

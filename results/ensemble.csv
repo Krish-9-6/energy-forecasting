@@ -1,0 +1,2 @@
+model,mae,rmse,mape,pinball_p10,pinball_p50,pinball_p90,pinball_mean,coverage_80,width_80,n_hours,transformer_weight,test_start,test_end
+ensemble_lightgbm_transformer,3527.6004,4705.6448,1.9224,863.3648,1763.8002,803.5183,1143.5611,85.9631,13383.729,8784,0.25,2023-05-01,2024-04-30

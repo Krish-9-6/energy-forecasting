@@ -211,21 +211,59 @@ All models, same backtest, from [`results/model_comparison.csv`](results/model_c
 
 | Model | MAE | RMSE | MAPE % | Mean pinball | 80% coverage % | 80% width |
 |---|---|---|---|---|---|---|
+| Ensemble: 0.75 LightGBM + 0.25 Transformer | 3,528 | 4,706 | 1.92 | 1,144 | 86.0 | 13,384 |
 | LightGBM quantile + per-hour conformal | 3,668 | 4,902 | 2.00 | 1,184 | 82.3 | 12,602 |
+| XGBoost quantile + per-hour conformal | 3,706 | 4,950 | 2.02 | 1,193 | 82.1 | 12,575 |
 | Transformer (PatchTST-style, tuned) | 4,680 | 6,032 | 2.55 | 1,473 | 80.9 | 15,729 |
 | LSTM (tuned) | 5,392 | 6,870 | 2.96 | 1,696 | 78.8 | 17,248 |
 | ETS (weekly) | 5,502 | 7,277 | 3.03 | 1,772 | 78.4 | 17,125 |
 | Same hour, last available day | 5,778 | 7,980 | 3.16 | 1,879 | 79.1 | 18,739 |
 | Seasonal naive (168 h) | 8,340 | 11,078 | 4.60 | 2,686 | 76.0 | 25,816 |
 
-- **Tuning helped, LightGBM still wins.** Against v1 on the test year ([`results/deep_v1.csv`](results/deep_v1.csv): MAE 5,702 for the
+- **Tuning helped, LightGBM is still the best single model.** Against v1 on the test year ([`results/deep_v1.csv`](results/deep_v1.csv): MAE 5,702 for the
   Transformer, 6,182 for the LSTM), MAE fell 17.9% and 12.8%; both now beat ETS. The
   Transformer is still 28% worse than LightGBM on MAE.
-- LightGBM has the lowest MAE in 11 of 12 months; in November the Transformer is level
+- Among single models, LightGBM has the lowest MAE in 11 of 12 months; in November the Transformer is level
   (3.950 vs 3.953 GW)
   ([`results/model_comparison_by_month_gw.csv`](results/model_comparison_by_month_gw.csv)).
 - Likely reason: about 1,500 forecast days of history is small for a neural net, while
   LightGBM gets the lag and weather features ready-made.
+
+### XGBoost and an ensemble
+
+- **XGBoost** ([`src/models/xgb.py`](src/models/xgb.py)) reuses LightGBM's pipeline (features,
+  target, monthly refit, per-hour conformal margins) with XGBoost quantile trees. Four settings
+  were compared on the validation year, with LightGBM run alongside as a reference
+  ([`results/xgb_tuning.csv`](results/xgb_tuning.csv)):
+
+  | Setup | MAE | Mean pinball |
+  |---|---|---|
+  | LightGBM (reference) | 3,378 | 1,113 |
+  | XGBoost, 63 leaves (LightGBM-like) | 3,358 | 1,104 |
+  | XGBoost, depth 6 | **3,336** | **1,102** |
+  | XGBoost, depth 8 | 3,359 | 1,110 |
+  | XGBoost, 63 leaves, half learning rate, 1,000 trees | 3,338 | 1,105 |
+
+  Depth 6 was about 1% better than LightGBM on validation, but on the test year it is about
+  1% worse (MAE 3,706 vs 3,668, pinball 1,193 vs 1,184;
+  [`results/xgb.csv`](results/xgb.csv)). The two libraries are within noise of each other:
+  the same features limit both.
+- **Ensemble** ([`src/models/ensemble.py`](src/models/ensemble.py)): a weighted average of the
+  LightGBM and Transformer forecasts, each of p10/p50/p90 separately. The Transformer weight
+  was chosen on the validation year from 0 to 1 in steps of 0.05
+  ([`results/ensemble_weights.csv`](results/ensemble_weights.csv)); 0.25 had the lowest
+  pinball loss and was applied once to the test year
+  ([`results/ensemble.csv`](results/ensemble.csv)).
+  - It is the best model on the test year: MAE 3,528 (3.8% below LightGBM), RMSE 4,706
+    (-4.0%), mean pinball 1,144 (-3.4%). The two models make different errors, so averaging
+    cancels part of them.
+  - Its intervals are too wide: 86.0% coverage for a nominal 80%, because averaging two
+    separately calibrated intervals is not itself calibrated. Re-running the conformal step on
+    the blend would fix this.
+  - The Transformer settings were also chosen on the validation year, so the validation
+    numbers for the ensemble are slightly optimistic; the test year is not affected.
+  - The API and the reserve optimizer still use LightGBM alone, which needs no PyTorch at
+    serving time.
 
 ### Failure analysis: the 20 worst days
 

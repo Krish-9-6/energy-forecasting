@@ -25,7 +25,7 @@ import torch
 from torch import nn
 
 from src.data.load import ROOT
-from src.eval.backtest import COLS, TARGET
+from src.eval.backtest import COLS, TARGET, VAL_END, VAL_START
 from src.features.build import ANCHOR, WEATHER_COLS, calendar_features, weather_features
 from src.models.lgbm import QUANTILES, conformal_margin
 
@@ -188,7 +188,6 @@ def deep(kind: str, **overrides):
 
 # Tuning runs on a validation year before the test year; the test year is run once with the
 # chosen settings in configs/deep.toml. Each step adds one change to the previous one.
-VAL_START, VAL_END = "2022-05-01", "2023-04-30"
 STRIDE = {"lstm": 3, "transformer": 1}  # LSTM at stride 1 is ~60 s/epoch on CPU
 
 

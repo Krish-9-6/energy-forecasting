@@ -25,6 +25,8 @@ TARGET = "national"
 COLS = ["p10", "p50", "p90"]
 # One full year at the end of the data, after the 2020 lockdown.
 TEST_START, TEST_END = "2023-05-01", "2024-04-30"
+# The year before, for choosing settings; the test year is then run once with the choice.
+VAL_START, VAL_END = "2022-05-01", "2023-04-30"
 
 Model = Callable[[pd.DataFrame, pd.DataFrame], pd.DataFrame]
 
