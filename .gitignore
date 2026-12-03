@@ -9,4 +9,4 @@ mlruns/
 *.egg-info/
 mlflow.db
 mlartifacts/
-models/
+/models/
