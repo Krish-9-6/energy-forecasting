@@ -5,6 +5,7 @@ Reads results/{baselines,lightgbm,xgb,deep,ensemble}.csv and results/predictions
 - results/model_comparison_by_month_gw.csv (+ figure): MAE per month, best tree vs deep models
 - results/worst_days.csv: the 20 days with the highest daily MAE for the best model, tagged
 - results/worst_days_summary.csv: how often each tag appears in the worst 20 vs all test days
+- results/error_by_day_type_gw.csv: mean daily MAE per model on all days and per tag
 
 Tags are simple rules on data known after the fact (thresholds below), meant to group the
 failures, not to explain each one.
@@ -23,6 +24,8 @@ N_WORST = 20
 HEAT, COOL = 2.0, -2.0  # deg C: daily mean temp minus the mean for that calendar month
 SHOCK = 0.08  # |actual / same weekday last week - 1| above this = demand shock
 DEEP = ["lstm", "transformer"]
+TAGS = ["holiday", "near_holiday", "heat", "cool", "demand_drop", "demand_surge", "none"]
+ENSEMBLE = "ensemble_lightgbm_transformer"
 COLUMNS = ["model", "mae", "rmse", "mape", "pinball_mean", "coverage_80", "width_80"]
 
 
@@ -76,6 +79,17 @@ def worst_days(preds: dict[str, pd.DataFrame], best: str, data: pd.DataFrame):
     return table.rename_axis("date"), summary.fillna(0).rename_axis("tag")
 
 
+def error_by_tag(preds: dict[str, pd.DataFrame], data: pd.DataFrame) -> pd.DataFrame:
+    """Mean daily MAE (GW) per model on all test days and on the days with each tag."""
+    mae = pd.DataFrame({n: daily_mae(p) for n, p in preds.items()})
+    tags = tag_days(mae.index, data)["tags"].str.split(",")
+    groups = {"all_days": tags.map(bool)} | {
+        t: tags.map(lambda x, t=t: t in x) for t in TAGS}
+    out = pd.DataFrame({g: mae[m.to_numpy()].mean() for g, m in groups.items()}).T
+    out.insert(0, "n_days", [int(m.sum()) for m in groups.values()])
+    return out.rename_axis("days")
+
+
 if __name__ == "__main__":
     table = comparison()
     table.round(4).to_csv(RESULTS / "model_comparison.csv", index=False)
@@ -84,11 +98,17 @@ if __name__ == "__main__":
     best = "lightgbm_quantile"  # main model; same p50 as the global-margin variant
     names = [best, *DEEP, "ets_weekly"]
     preds = load_predictions(names)
+    data = load_model_data()
+    extremes = load_predictions(["seasonal_naive_168h", "ets_weekly", best, "transformer",
+                                 ENSEMBLE])
+    by_tag = error_by_tag(extremes, data)
+    by_tag.round(3).to_csv(RESULTS / "error_by_day_type_gw.csv")
+    print(by_tag.round(2).to_string())
     trio = {n: preds[n] for n in [best, *DEEP]}
     by_month = error_by(trio, "month", "model_comparison_by_month.png")
     by_month.round(3).to_csv(RESULTS / "model_comparison_by_month_gw.csv")
 
-    worst, summary = worst_days(preds, best, load_model_data())
+    worst, summary = worst_days(preds, best, data)
     worst.round(2).to_csv(RESULTS / "worst_days.csv")
     summary.round(1).to_csv(RESULTS / "worst_days_summary.csv")
     print(worst.round(2).to_string())
