@@ -6,13 +6,23 @@ batch_size = 64
 lr = 1e-3
 weight_decay = 1e-4
 calib_days = 56  # held out for split-CQR margins, same as LightGBM
+lags = false  # aligned 24/48/168 h demand lags on target steps
+stride_hours = 0  # 0: one training window per day; n: a window every n hours
+update_epochs = 0  # 0: retrain from scratch each month; n: fine-tune last month's net n epochs
 
 [lstm]
+# Validation-year winner (results/deep_tuning_lstm.csv): lags only
+lags = true
 d_model = 64
 layers = 1
 dropout = 0.1
 
 [transformer]
+# Validation-year winner (results/deep_tuning_transformer.csv): lags + stride + fine-tune
+lags = true
+stride_hours = 1
+epochs = 10
+update_epochs = 2
 d_model = 64
 layers = 2
 heads = 4

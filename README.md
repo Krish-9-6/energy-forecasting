@@ -48,7 +48,7 @@ flowchart LR
 | 3 | Features, LightGBM point and quantile models, conformal intervals | Done |
 | 4 | LSTM and Transformer, model comparison, failure analysis | Done |
 | 5 | Reserve optimizer (newsvendor vs fixed margin) | Done |
-| 6 | FastAPI, drift monitoring, Docker, full CI | Planned |
+| 6 | FastAPI, drift monitoring, Docker, full CI | Done |
 
 ## Data
 
@@ -170,7 +170,41 @@ for hours 00-09 (2.75-3.42 GW), where yesterday's value is known, and highest at
 (one token per 24-hour patch). Both read the 168 known hours plus the target day's calendar and
 weather, use the same demand / level target as LightGBM, output P10/P50/P90 trained with
 pinball loss, and get the same per-hour conformal margins. Refit monthly with seed 0; settings
-in [`configs/deep.toml`](configs/deep.toml). CPU only, 40 epochs per refit.
+in [`configs/deep.toml`](configs/deep.toml). CPU only.
+
+### Tuning on a validation year
+
+The first version (v1: 40 epochs from scratch each month, one training window per day, no lag
+inputs) lost to ETS. Three changes were tried on a separate validation year
+(2022-05-01 to 2023-04-30), with the test year untouched:
+
+- **lags**: the demand 24, 48 and 168 hours before each target hour, as extra inputs on the
+  target steps. Values after the forecast cut-off (D-1 09:00) are masked to zero, so only the
+  first 10 hours get the 24-hour lag (checked in `tests/test_deep.py`).
+- **stride**: a training window every n hours instead of one per day (n = 1 for the
+  Transformer; n = 3 for the LSTM, because stride 1 takes about 60 s per epoch on CPU), with
+  10 epochs per refit.
+- **fine-tune**: after the first month, continue training last month's network for 2 epochs
+  instead of starting from scratch.
+
+Validation-year results (MW), from
+[`results/deep_tuning_lstm.csv`](results/deep_tuning_lstm.csv) and
+[`results/deep_tuning_transformer.csv`](results/deep_tuning_transformer.csv):
+
+| Setup | LSTM MAE | LSTM mean pinball | Transformer MAE | Transformer mean pinball |
+|---|---|---|---|---|
+| v1 | 5,255 | 1,670 | 4,832 | 1,521 |
+| + lags | **4,607** | **1,470** | 4,680 | 1,472 |
+| + lags + stride | 4,651 | 1,471 | 4,736 | 1,487 |
+| + lags + stride + fine-tune | 4,884 | 1,606 | **4,503** | **1,439** |
+
+- Lag inputs help both models most clearly (LSTM pinball -12.0%, Transformer -3.2%).
+- Fine-tuning helps the Transformer but hurts the LSTM (pinball +9% against stride alone).
+- The setup with the lowest validation pinball loss was chosen per model (LSTM: lags;
+  Transformer: lags + stride + fine-tune) and run once on the test year. The v1 test results
+  are replaced.
+
+### Test-year comparison
 
 All models, same backtest, from [`results/model_comparison.csv`](results/model_comparison.csv)
 (MW, sorted by mean pinball loss; LightGBM variants other than the main one omitted):
@@ -178,18 +212,20 @@ All models, same backtest, from [`results/model_comparison.csv`](results/model_c
 | Model | MAE | RMSE | MAPE % | Mean pinball | 80% coverage % | 80% width |
 |---|---|---|---|---|---|---|
 | LightGBM quantile + per-hour conformal | 3,668 | 4,902 | 2.00 | 1,184 | 82.3 | 12,602 |
+| Transformer (PatchTST-style, tuned) | 4,680 | 6,032 | 2.55 | 1,473 | 80.9 | 15,729 |
+| LSTM (tuned) | 5,392 | 6,870 | 2.96 | 1,696 | 78.8 | 17,248 |
 | ETS (weekly) | 5,502 | 7,277 | 3.03 | 1,772 | 78.4 | 17,125 |
-| Transformer (PatchTST-style) | 5,702 | 7,246 | 3.11 | 1,780 | 78.4 | 17,828 |
 | Same hour, last available day | 5,778 | 7,980 | 3.16 | 1,879 | 79.1 | 18,739 |
-| LSTM | 6,182 | 7,750 | 3.38 | 1,939 | 78.2 | 19,655 |
 | Seasonal naive (168 h) | 8,340 | 11,078 | 4.60 | 2,686 | 76.0 | 25,816 |
 
-- **Deep models lose.** The Transformer is 55% worse than LightGBM on MAE and no better than
-  ETS; the LSTM is behind even the same-hour-last-available-day baseline. LightGBM has the
-  lowest MAE in every month
+- **Tuning helped, LightGBM still wins.** Against v1 on the test year ([`results/deep_v1.csv`](results/deep_v1.csv): MAE 5,702 for the
+  Transformer, 6,182 for the LSTM), MAE fell 17.9% and 12.8%; both now beat ETS. The
+  Transformer is still 28% worse than LightGBM on MAE.
+- LightGBM has the lowest MAE in 11 of 12 months; in November the Transformer is level
+  (3.950 vs 3.953 GW)
   ([`results/model_comparison_by_month_gw.csv`](results/model_comparison_by_month_gw.csv)).
-  Likely reason: one sample per forecast day gives about 1,500 training sequences, small for a
-  neural net; no tuning was done.
+- Likely reason: about 1,500 forecast days of history is small for a neural net, while
+  LightGBM gets the lag and weather features ready-made.
 
 ### Failure analysis: the 20 worst days
 
@@ -216,7 +252,7 @@ known after the fact (thresholds in `src/eval/compare.py`).
   average May day and demand was 15.9% below the week before; 2023-05-03 looks the same.
 - **No heatwaves** among the worst days: hot days raise demand in ways the lags and weather
   features already track.
-- On these days the Transformer beats LightGBM 17 times out of 20 and the LSTM 14. This is
+- On these days the tuned Transformer beats LightGBM 19 times out of 20 and the LSTM 11. This is
   partly selection bias (days were picked because LightGBM did badly), but it suggests an
   ensemble may help on unusual days.
 
@@ -259,18 +295,71 @@ Simulated over the whole test year, from [`results/optimizer.csv`](results/optim
   the newsvendor adjusts by itself.
 - The full table also lists fixed 0% and 5% for every scenario.
 
+## Serving and monitoring
+
+**API** (`src/serve/app.py`, FastAPI):
+
+```bash
+curl -X POST localhost:8000/forecast -H "Content-Type: application/json" \
+     -d '{"date": "2023-06-15", "scenario": "base"}'
+```
+
+- **Response:** for each of the 24 hours, `p10`, `p50`, `p90`, the recommended supply
+  `commit_mw` and `reserve_mw` (= `commit_mw - p50`), plus the critical ratio used.
+- **Scenarios:** `scenario` picks a cost scenario from `configs/costs.toml`.
+- **`GET /health`** returns the servable date range.
+- **Validation:** an unknown scenario, a bad date or a date outside the range returns 422.
+- **Logging:** every request is logged with its latency.
+- **Model:** LightGBM trained once on data before 2023-05-01 and saved to
+  `models/lightgbm.pkl` (trained on first start if missing).
+- **Servable days:** the test year only, so every served forecast is out of sample. Demand
+  features use only data before 10:00 the day before, as in the backtest.
+- **Not monthly retrained:** the served model is never retrained, unlike the backtest, which
+  refits monthly.
+
+**Latency** ([`results/latency.json`](results/latency.json)): over 200 requests for random
+test days, p50 88.8 ms, p95 103.9 ms, p99 120.8 ms. Measured in-process with FastAPI's
+TestClient (no network) on a laptop CPU.
+
+**Drift** (`src/monitor/drift.py`, [`results/drift.csv`](results/drift.csv)): population
+stability index (PSI) per test month. PSI under 0.1 is stable, 0.1 to 0.25 is a moderate
+shift, 0.25 and above is drift.
+
+- **Inputs** (temperature, humidity, 48 h and 168 h demand lags): each month is compared with
+  the same month a year earlier, so normal seasons are not flagged.
+- **Forecast error** (absolute P50 error): each month is compared with the 90 days before it.
+- **Totals:** of 57 checks, 34 are stable, 16 moderate and 7 drift.
+- **Temperature and humidity drift:** August, October and November 2023. October and November
+  were about 4.6-4.7% warmer than a year earlier.
+- **Error drift:** December 2023 error fell 49.5% and March 2024 error rose 74.9%, each
+  against the 90 days before. Both follow the seasonal error pattern (low in winter), so a
+  90-day reference also flags seasonal change. A same-month-last-year error reference needs a
+  second backtest year.
+
+**Docker:** `docker compose up --build` builds `docker/Dockerfile`. The image holds only the
+core dependencies: no torch, statsmodels or mlflow. It mounts `data/` read-only and `models/`
+for the artifact.
+
+**CI** (`.github/workflows/ci.yml`): ruff, pytest and a Docker image build. Raw data is not in
+the repository, so tests that need it skip. The others run on synthetic data and include
+end-to-end backtest smoke tests of LightGBM and the deep models, the leakage checks and the API.
+
 ## How to run
 
 Requires Python 3.13 and `make`.
 
 ```bash
-make setup                      # create .venv, install dependencies, register notebook kernel
+make setup                      # create .venv, install core + train + dev dependencies
 # download raw data into data/raw/ (see data/README.md)
 make data                       # fetch weather, write results/data_validation.json
 make eda                        # re-run notebooks/01_eda.ipynb
 make backtest                   # baselines, LightGBM, LSTM, Transformer, comparison, reserve
 make test                       # pytest
 make lint                       # ruff
+make serve                      # API on localhost:8000 (trains models/lightgbm.pkl if missing)
+make latency                    # results/latency.json
+make monitor                    # results/drift.csv
+docker compose up --build       # API in Docker on localhost:8000
 ```
 
 On Windows without `python` on PATH: `make setup PYTHON="py -3.13"`.
@@ -284,10 +373,11 @@ src/
   models/     baselines, LightGBM, LSTM, Transformer
   eval/       backtest.py, metrics.py, compare.py (comparison, worst days)
   optimize/   reserve decision (newsvendor vs fixed margin)
-  serve/      FastAPI app                            (planned)
-  monitor/    drift checks                           (planned)
+  serve/      FastAPI app, latency measurement
+  monitor/    PSI drift checks
 configs/      deep model settings and seeds, cost assumptions
-tests/        data, metrics and leakage tests
+tests/        data, metrics, leakage, reserve and API tests
+docker/       API Dockerfile (docker-compose.yml at the root)
 notebooks/    exploration only
 results/      metrics, figures, notes (committed)
 data/         raw/ and processed/ are git-ignored; README.md has download steps
