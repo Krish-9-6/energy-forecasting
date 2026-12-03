@@ -1,0 +1,11 @@
+.git
+.venv
+data
+models
+results
+notebooks
+mlflow.db
+mlartifacts
+mlruns
+**/__pycache__
+*.egg-info

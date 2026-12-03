@@ -31,63 +31,74 @@ def conformal_margin(scores: np.ndarray, alpha: float = ALPHA) -> float:
     return float(np.quantile(scores, level, method="higher"))
 
 
+def fit(history: pd.DataFrame, median: str = "quantile", weather: bool = True,
+        calib_days: int | None = 56, per_hour: bool = True) -> dict:
+    """Train p10/p50/p90 models on `history`. median="quantile": p50 from a 0.5-quantile model;
+    "l2": p50 from a squared-error model. p10/p90 are widened by CQR unless calib_days is None;
+    per_hour=False uses one margin for all hours."""
+    w = history[WEATHER_COLS] if weather else None
+    idx = history.index[24 * 8:]  # need 168 h of lags + a day of anchor offset
+    X = build_features(history[TARGET], idx, w)
+    y = history.loc[idx, TARGET] / X.pop("level")
+    ok = y.notna() & X[["lag_168", "last_obs"]].notna().all(axis=1)
+    if w is not None:
+        ok &= X["temp"].notna()
+    X, y = X[ok], y[ok]
+
+    def train(col, rows):
+        obj = dict(objective="regression") if (col == "p50" and median == "l2") else \
+            dict(objective="quantile", alpha=QUANTILES[col])
+        return LGBMRegressor(**PARAMS, **obj).fit(X[rows], y[rows])
+
+    everything = np.ones(len(X), dtype=bool)
+    models = {"p50": train("p50", everything)}
+    margin = np.zeros(24)
+    if calib_days:
+        calib = X.index >= X.index[-1] - pd.Timedelta(days=calib_days)
+        for col in ("p10", "p90"):
+            models[col] = train(col, ~calib)
+        lo, hi = models["p10"].predict(X[calib]), models["p90"].predict(X[calib])
+        scores = np.maximum(lo - y[calib].to_numpy(), y[calib].to_numpy() - hi)
+        hours = X.index[calib].hour
+        if per_hour:
+            margin = np.array([conformal_margin(scores[hours == h]) for h in range(24)])
+        else:
+            margin = np.full(24, conformal_margin(scores))
+    else:
+        for col in ("p10", "p90"):
+            models[col] = train(col, everything)
+    return {"models": models, "margin": margin, "weather": weather}
+
+
+def predict(fitted: dict, history: pd.DataFrame, exog: pd.DataFrame) -> pd.DataFrame:
+    """p10/p50/p90 in MW for the hours of `exog`, from demand in `history` (before the cutoff)."""
+    w = exog[WEATHER_COLS] if fitted["weather"] else None
+    X = build_features(history[TARGET], exog.index, w)
+    level = X.pop("level").to_numpy()
+    raw = np.column_stack([fitted["models"][c].predict(X) for c in COLS])
+    m = fitted["margin"][exog.index.hour]
+    raw[:, 0] -= m
+    raw[:, 2] += m
+    raw *= level[:, None]
+    return pd.DataFrame(np.sort(raw, axis=1), index=exog.index, columns=COLS)
+
+
 def lightgbm(median: str = "quantile", weather: bool = True, calib_days: int | None = 56,
              per_hour: bool = True, importance: list | None = None):
-    """median="quantile": p50 from a 0.5-quantile model; "l2": p50 from a squared-error model.
-    p10/p90 come from quantile models, widened by CQR unless calib_days is None; per_hour=False
-    uses one margin for all hours.
+    """Backtest model: refit with `fit` at the first forecast of each month.
     If `importance` is a list, each refit's gain importance of the p50 model is appended."""
     state = {}
-
-    def fit(history: pd.DataFrame):
-        w = history[WEATHER_COLS] if weather else None
-        idx = history.index[24 * 8:]  # need 168 h of lags + a day of anchor offset
-        X = build_features(history[TARGET], idx, w)
-        y = history.loc[idx, TARGET] / X.pop("level")
-        ok = y.notna() & X[["lag_168", "last_obs"]].notna().all(axis=1)
-        if w is not None:
-            ok &= X["temp"].notna()
-        X, y = X[ok], y[ok]
-
-        def train(col, rows):
-            obj = dict(objective="regression") if (col == "p50" and median == "l2") else \
-                dict(objective="quantile", alpha=QUANTILES[col])
-            return LGBMRegressor(**PARAMS, **obj).fit(X[rows], y[rows])
-
-        everything = np.ones(len(X), dtype=bool)
-        models = {"p50": train("p50", everything)}
-        margin = np.zeros(24)
-        if calib_days:
-            calib = X.index >= X.index[-1] - pd.Timedelta(days=calib_days)
-            for col in ("p10", "p90"):
-                models[col] = train(col, ~calib)
-            lo, hi = models["p10"].predict(X[calib]), models["p90"].predict(X[calib])
-            scores = np.maximum(lo - y[calib].to_numpy(), y[calib].to_numpy() - hi)
-            hours = X.index[calib].hour
-            if per_hour:
-                margin = np.array([conformal_margin(scores[hours == h]) for h in range(24)])
-            else:
-                margin = np.full(24, conformal_margin(scores))
-        else:
-            for col in ("p10", "p90"):
-                models[col] = train(col, everything)
-        if importance is not None:
-            imp = models["p50"].booster_.feature_importance("gain")
-            importance.append(pd.Series(imp, index=X.columns))
-        return models, margin
 
     def model(history: pd.DataFrame, exog: pd.DataFrame) -> pd.DataFrame:
         month = exog.index[0].strftime("%Y-%m")
         if state.get("month") != month:
-            (state["models"], state["margin"]), state["month"] = fit(history), month
-        X = build_features(history[TARGET], exog.index, exog[WEATHER_COLS] if weather else None)
-        level = X.pop("level").to_numpy()
-        raw = np.column_stack([state["models"][c].predict(X) for c in COLS])
-        m = state["margin"][exog.index.hour]
-        raw[:, 0] -= m
-        raw[:, 2] += m
-        raw *= level[:, None]
-        return pd.DataFrame(np.sort(raw, axis=1), index=exog.index, columns=COLS)
+            state["fitted"] = fit(history, median, weather, calib_days, per_hour)
+            state["month"] = month
+            if importance is not None:
+                p50 = state["fitted"]["models"]["p50"]
+                importance.append(pd.Series(p50.booster_.feature_importance("gain"),
+                                            index=p50.feature_name_))
+        return predict(state["fitted"], history, exog)
 
     return model
 

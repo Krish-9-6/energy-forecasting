@@ -6,12 +6,12 @@ else
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: setup test lint backtest data eda
+.PHONY: setup test lint backtest data eda serve latency monitor
 
 setup:
 	$(PYTHON) -m venv .venv
 	$(VENV_PY) -m pip install --upgrade pip
-	$(VENV_PY) -m pip install -e ".[dev]"
+	$(VENV_PY) -m pip install -e ".[train,dev]"
 	$(VENV_PY) -m ipykernel install --sys-prefix --name energy-forecasting
 
 test:
@@ -33,3 +33,12 @@ data:
 
 eda:
 	$(VENV_PY) -m nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb
+
+serve:
+	$(VENV_PY) -m uvicorn src.serve.app:app --port 8000
+
+latency:
+	$(VENV_PY) -m src.serve.latency
+
+monitor:
+	$(VENV_PY) -m src.monitor.drift

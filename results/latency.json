@@ -1,0 +1,8 @@
+{
+  "requests": 200,
+  "p50_ms": 88.8,
+  "p95_ms": 103.9,
+  "p99_ms": 120.8,
+  "max_ms": 136.5,
+  "setup": "in-process TestClient, no network; Windows-11-10.0.26200-SP0, Intel64 Family 6 Model 186 Stepping 2, GenuineIntel"
+}

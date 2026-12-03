@@ -7,23 +7,23 @@ name = "energy-forecasting"
 version = "0.1.0"
 description = "Day-ahead hourly electricity demand forecast for India with prediction intervals and a reserve-decision optimizer."
 requires-python = ">=3.13"
+# Core: enough to load data, build features, fit LightGBM and serve the API (Docker image).
 dependencies = [
     "pandas",
+    "numpy",
     "openpyxl",
     "holidays",
-    "matplotlib",
-    "numpy",
-    "scikit-learn",
     "lightgbm",
-    "torch",
-    "statsmodels",
+    "scikit-learn",  # LGBMRegressor is the scikit-learn API of lightgbm
     "fastapi",
     "pydantic",
-    "mlflow",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "nbconvert", "nbformat", "ipykernel"]
+# Baselines (statsmodels), deep models (torch), experiment tracking and plots.
+train = ["torch", "statsmodels", "mlflow", "matplotlib"]
+dev = ["pytest", "ruff", "httpx", "nbconvert", "nbformat", "ipykernel"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]
