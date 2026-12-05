@@ -7,6 +7,35 @@ supply decision, and a FastAPI service with drift monitoring, Docker and CI.
 Every number in this README comes from a file in [`results/`](results/), produced by the
 rolling-origin backtest in [`src/eval/backtest.py`](src/eval/backtest.py).
 
+**Sample API call** (first 3 of 24 hours, values in MW rounded; full response in
+[`results/sample_forecast.json`](results/sample_forecast.json)):
+
+```bash
+curl -X POST localhost:8000/forecast -H "Content-Type: application/json" \
+     -d '{"date": "2024-01-15", "scenario": "base"}'
+```
+
+```json
+{
+  "date": "2024-01-15",
+  "scenario": "base",
+  "critical_ratio": 0.833,
+  "hours": [
+    {"ts": "2024-01-15T00:00:00+05:30", "p10": 141365, "p50": 145925, "p90": 152118,
+     "commit_mw": 150600, "reserve_mw": 4675},
+    {"ts": "2024-01-15T01:00:00+05:30", "p10": 136940, "p50": 141995, "p90": 147989,
+     "commit_mw": 146520, "reserve_mw": 4525},
+    {"ts": "2024-01-15T02:00:00+05:30", "p10": 133174, "p50": 138935, "p90": 146579,
+     "commit_mw": 144705, "reserve_mw": 5770},
+    ...
+  ]
+}
+```
+
+`p10`/`p50`/`p90` are the forecast range; `commit_mw` is the supply the reserve optimizer
+recommends for the base cost scenario (shortfall 5× costlier than surplus, so it commits the
+83rd percentile).
+
 ## Results at a glance
 
 Test year 2023-05-01 to 2024-04-30 (366 days, 8,784 hours), forecast made at 10:00 the day
@@ -452,7 +481,7 @@ src/
               ensemble
   eval/       backtest.py, metrics.py, compare.py (comparison, worst days, day types), report.py
   optimize/   reserve decision (newsvendor vs fixed margin)
-  serve/      FastAPI app, latency measurement
+  serve/      FastAPI app, latency measurement, sample response (sample.py)
   monitor/    PSI drift checks
 configs/      deep model settings and seeds, cost assumptions
 tests/        data, features, leakage, metrics, deep models, reserve and API tests
@@ -460,6 +489,7 @@ docker/       API Dockerfile (docker-compose.yml at the root)
 notebooks/    exploration only
 results/      metrics, predictions, figures, notes (committed)
 data/         raw/ and processed/ are git-ignored; README.md has download steps
+docs/         PLAN.md, the original build plan
 ```
 
 ## Limitations
